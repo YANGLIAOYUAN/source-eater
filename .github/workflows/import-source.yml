@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   import:
@@ -18,15 +17,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Extract source archive
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test -f source-eater.zip
           rm -rf _import
           unzip -q source-eater.zip -d _import
           cp -a _import/. ./
-          rm -rf _import source-eater.zip .github/workflows/import-source.yml
+          rm -rf _import
+          rm -f source-eater.zip
+          rm -f .github/workflows/build-unsigned-ipa.yml
+          rm -f .github/workflows/import-source.yml
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -39,5 +39,3 @@ jobs:
 
           git commit -m "Import extracted source"
           git push
-          sleep 5
-          gh workflow run "Build unsigned iOS IPA" --ref main
