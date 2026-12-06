@@ -44,6 +44,7 @@ jobs:
           DERIVED_DATA: ${{ runner.temp }}/SimulatorDerivedData
           SCREENSHOT_PATH: ${{ runner.temp }}/source-eater-launch.png
         run: |
+          perl -pi -e 's/\r$//' scripts/*.sh
           bash scripts/simulator-smoke-test.sh
 
       - name: Upload simulator launch screenshot
