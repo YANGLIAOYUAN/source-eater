@@ -1,0 +1,109 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    name: Build with Xcode
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Capture Xcode environment
+        run: |
+          set -euo pipefail
+          {
+            echo "Runner: $RUNNER_OS"
+            echo "Architecture: $(uname -m)"
+            xcodebuild -version
+            swift --version
+            xcrun --sdk iphoneos --show-sdk-version
+            xcrun simctl list runtimes
+          } | tee "$RUNNER_TEMP/xcode-environment.txt"
+
+      - name: Upload Xcode environment report
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-eater-xcode-environment
+          path: ${{ runner.temp }}/xcode-environment.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Run core unit tests
+        run: swift test
+
+      - name: Build, install and launch simulator app
+        env:
+          DERIVED_DATA: ${{ runner.temp }}/SimulatorDerivedData
+          SCREENSHOT_PATH: ${{ runner.temp }}/source-eater-launch.png
+        run: |
+          chmod +x scripts/simulator-smoke-test.sh
+          ./scripts/simulator-smoke-test.sh
+
+      - name: Upload simulator launch screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-eater-simulator-smoke-test
+          path: ${{ runner.temp }}/source-eater-launch.png
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build unsigned app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project "源食者.xcodeproj" \
+            -scheme "源食者" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Validate release app bundle
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/源食者.app"
+          test -f "$APP_PATH/Info.plist"
+          test -f "$APP_PATH/Assets.car"
+          plutil -lint "$APP_PATH/Info.plist"
+          DISPLAY_NAME="$(plutil -extract CFBundleDisplayName raw -o - "$APP_PATH/Info.plist")"
+          BUNDLE_ID="$(plutil -extract CFBundleIdentifier raw -o - "$APP_PATH/Info.plist")"
+          test "$DISPLAY_NAME" = "源食者"
+          test "$BUNDLE_ID" = "com.yuanshizhe.familyrecipes"
+          lipo -info "$APP_PATH/源食者" | grep -q arm64
+          echo "Display name: $DISPLAY_NAME"
+          echo "Bundle identifier: $BUNDLE_ID"
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/源食者.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          ditto "$APP_PATH" "$RUNNER_TEMP/Payload/源食者.app"
+          cd "$RUNNER_TEMP"
+          zip -qry "源食者-unsigned.ipa" Payload
+          unzip -t "源食者-unsigned.ipa"
+          shasum -a 256 "源食者-unsigned.ipa" | tee "源食者-unsigned.ipa.sha256"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: 源食者-unsigned-ipa
+          path: |
+            ${{ runner.temp }}/源食者-unsigned.ipa
+            ${{ runner.temp }}/源食者-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 30
