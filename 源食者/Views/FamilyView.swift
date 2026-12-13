@@ -35,7 +35,7 @@ struct FamilyView: View {
                 store.clearAllData()
             }
         } message: {
-            Text("家庭码、菜谱和点餐记录都会从本机移除。")
+            Text("家庭码、菜谱、点餐记录和做菜视频都会从本机移除。")
         }
     }
 
@@ -122,14 +122,17 @@ struct FamilyView: View {
         }
         .padding(22)
         .background(
-            LinearGradient(
-                colors: [
-                    Color(red: 0.69, green: 0.25, blue: 0.16),
-                    Color(red: 0.87, green: 0.48, blue: 0.22)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            ZStack {
+                LinearGradient(
+                    colors: [AppTheme.night, AppTheme.accentDeep, AppTheme.red],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                StripePattern()
+                    .stroke(.white.opacity(0.08), lineWidth: 14)
+                    .rotationEffect(.degrees(-18))
+            }
         )
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay {
@@ -253,13 +256,13 @@ struct FamilyView: View {
         HStack(spacing: 12) {
             FamilyStat(
                 symbol: "book.closed.fill",
-                value: "\(store.recipes.count)",
-                label: "道家庭菜谱"
+                value: "\(store.publishedRecipes.count)",
+                label: "道已发布菜谱"
             )
             FamilyStat(
-                symbol: "heart.fill",
-                value: "\(store.favoriteRecipes.count)",
-                label: "道家人收藏"
+                symbol: "play.rectangle.fill",
+                value: "\(store.visibleVideos().count)",
+                label: "段可见视频"
             )
             FamilyStat(
                 symbol: "calendar.badge.checkmark",
@@ -278,7 +281,7 @@ struct FamilyView: View {
 
             VStack(alignment: .leading, spacing: 13) {
                 Label {
-                    Text("数据保存在这台设备上。家庭码、邀请页和成员加入流程已经完成；真实跨设备共享需要接入 CloudKit 或服务端。")
+                    Text("菜谱、点餐和视频都保存在这台设备上。公开、仅家庭、仅自己三种视频权限已在本地生效；真实跨设备共享需要接入 CloudKit 或服务端。")
                 } icon: {
                     Image(systemName: "icloud.slash")
                         .foregroundStyle(AppTheme.gold)

@@ -2,9 +2,11 @@ import SwiftUI
 
 struct MealPlanView: View {
     @EnvironmentObject private var store: FamilyStore
+    @Environment(\.dismiss) private var dismiss
 
     @State private var selectedDate = Date.now.startOfDay
     @State private var orderContext: MealOrderContext?
+    var isModal = false
 
     private var weekDates: [Date] {
         let today = Date.now.startOfDay
@@ -35,7 +37,18 @@ struct MealPlanView: View {
             .padding(.bottom, 30)
         }
         .appScreen()
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(isModal ? .visible : .hidden, for: .navigationBar)
+        .navigationTitle(isModal ? "点餐计划" : "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isModal {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") {
+                        dismiss()
+                    }
+                }
+            }
+        }
         .sheet(item: $orderContext) { context in
             MealRequestEditorView(date: context.date, slot: context.slot)
         }
@@ -272,13 +285,13 @@ struct MealRequestEditorView: View {
             .pickerStyle(.segmented)
 
             if usesRecipe {
-                if store.recipes.isEmpty {
+                if store.publishedRecipes.isEmpty {
                     Text("菜谱簿还是空的，请先在“菜谱”页添加菜谱。")
                         .font(.subheadline)
                         .foregroundStyle(AppTheme.secondaryInk)
                 } else {
                     Picker("选择菜谱", selection: $selectedRecipeID) {
-                        ForEach(store.recipes) { recipe in
+                        ForEach(store.publishedRecipes) { recipe in
                             Text("\(recipe.title) · \(recipe.category.title)")
                                 .tag(Optional(recipe.id))
                         }
