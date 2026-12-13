@@ -5,14 +5,18 @@ import SwiftUI
 final class FamilyStore: ObservableObject {
     @Published private(set) var snapshot: FamilySnapshot
     @Published private(set) var saveFailureMessage: String?
+    @Published private(set) var validationMessage: String?
 
     private let persistenceURL: URL
+    private let videoDirectoryURL: URL
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    init(persistenceURL: URL? = nil) {
+    init(persistenceURL: URL? = nil, videoDirectoryURL: URL? = nil) {
         let url = persistenceURL ?? Self.defaultPersistenceURL
         self.persistenceURL = url
+        self.videoDirectoryURL = videoDirectoryURL
+            ?? url.deletingLastPathComponent().appendingPathComponent("Videos", isDirectory: true)
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -40,11 +44,22 @@ final class FamilyStore: ObservableObject {
 
     var family: FamilyGroup? { snapshot.family }
     var recipes: [Recipe] { snapshot.recipes }
+    var publishedRecipes: [Recipe] { recipes.filter(\.isPublished) }
+    var draftRecipes: [Recipe] { recipes.filter { !$0.isPublished } }
     var requests: [MealRequest] { snapshot.mealRequests }
+    var videos: [CookingVideo] { snapshot.videos }
     var activeMember: FamilyMember? { snapshot.family?.activeMember }
 
     var favoriteRecipes: [Recipe] {
-        recipes.filter { $0.isFavorite }
+        publishedRecipes.filter { $0.isFavorite }
+    }
+
+    var alertMessage: String? {
+        saveFailureMessage ?? validationMessage
+    }
+
+    var alertTitle: String {
+        saveFailureMessage == nil ? "还差一步" : "数据保存失败"
     }
 
     func member(id: UUID?) -> FamilyMember? {
@@ -113,7 +128,8 @@ final class FamilyStore: ObservableObject {
                 activeMemberID: owner.id
             ),
             recipes: [],
-            mealRequests: []
+            mealRequests: [],
+            videos: []
         )
         persist()
     }
@@ -141,7 +157,7 @@ final class FamilyStore: ObservableObject {
             members: [member],
             activeMemberID: member.id
         )
-        snapshot = FamilySnapshot(family: family, recipes: [], mealRequests: [])
+        snapshot = FamilySnapshot(family: family, recipes: [], mealRequests: [], videos: [])
         persist()
     }
 
@@ -172,13 +188,25 @@ final class FamilyStore: ObservableObject {
         persist()
     }
 
-    func saveRecipe(_ recipe: Recipe) {
+    @discardableResult
+    func saveRecipe(_ recipe: Recipe) -> Bool {
+        let cleanTitle = recipe.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty else {
+            validationMessage = "请先填写菜名，再保存菜谱。"
+            return false
+        }
+        guard !recipe.isPublished || recipe.hasCookingSteps else {
+            validationMessage = "发布到家庭菜谱前，请至少写清楚一个做法步骤。也可以先存为草稿。"
+            return false
+        }
+
         if let index = snapshot.recipes.firstIndex(where: { $0.id == recipe.id }) {
             snapshot.recipes[index] = recipe
         } else {
             snapshot.recipes.insert(recipe, at: 0)
         }
         persist()
+        return saveFailureMessage == nil
     }
 
     func toggleFavorite(_ recipe: Recipe) {
@@ -193,6 +221,80 @@ final class FamilyStore: ObservableObject {
             snapshot.mealRequests[index].customDish = recipe.title
         }
         snapshot.recipes.removeAll { $0.id == recipe.id }
+        persist()
+    }
+
+    func visibleVideos(for memberID: UUID? = nil) -> [CookingVideo] {
+        let viewerID = memberID ?? activeMember?.id
+        return videos
+            .filter { video in
+                switch video.visibility {
+                case .publicFeed:
+                    return true
+                case .family:
+                    return family?.members.contains { $0.id == viewerID } == true
+                case .privateOnly:
+                    return video.memberID == viewerID
+                }
+            }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    func publicVideos() -> [CookingVideo] {
+        visibleVideos().filter { $0.visibility == .publicFeed }
+    }
+
+    func familyVisibleVideos() -> [CookingVideo] {
+        visibleVideos().filter { $0.visibility == .family }
+    }
+
+    func myVideos() -> [CookingVideo] {
+        guard let memberID = activeMember?.id else { return [] }
+        return visibleVideos()
+            .filter { $0.memberID == memberID }
+    }
+
+    @discardableResult
+    func publishVideo(_ video: CookingVideo, videoData: Data?) -> Bool {
+        guard !video.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            validationMessage = "请给这段做菜视频起一个标题。"
+            return false
+        }
+
+        var savedVideo = video
+        if let videoData {
+            let fileName = "\(video.id.uuidString).mov"
+            let destination = videoDirectoryURL.appendingPathComponent(fileName)
+            do {
+                try FileManager.default.createDirectory(
+                    at: videoDirectoryURL,
+                    withIntermediateDirectories: true
+                )
+                try videoData.write(to: destination, options: .atomic)
+                savedVideo.videoFileName = fileName
+            } catch {
+                print("源食者视频保存失败：\(error.localizedDescription)")
+                saveFailureMessage = "视频没有成功保存到本机，请检查存储空间后重试。"
+                return false
+            }
+        }
+
+        snapshot.videos.insert(savedVideo, at: 0)
+        persist()
+        return saveFailureMessage == nil
+    }
+
+    func videoURL(for video: CookingVideo) -> URL? {
+        guard let fileName = video.videoFileName, !fileName.isEmpty else { return nil }
+        let url = videoDirectoryURL.appendingPathComponent(fileName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func deleteVideo(_ video: CookingVideo) {
+        if let url = videoURL(for: video) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        snapshot.videos.removeAll { $0.id == video.id }
         persist()
     }
 
@@ -245,11 +347,21 @@ final class FamilyStore: ObservableObject {
 
     func clearAllData() {
         snapshot = .empty
+        try? FileManager.default.removeItem(at: videoDirectoryURL)
         persist()
     }
 
     func dismissSaveFailure() {
         saveFailureMessage = nil
+    }
+
+    func dismissValidationMessage() {
+        validationMessage = nil
+    }
+
+    func dismissAlert() {
+        saveFailureMessage = nil
+        validationMessage = nil
     }
 
     func nextMeal(on date: Date = .now) -> MealSlot? {
@@ -276,6 +388,7 @@ final class FamilyStore: ObservableObject {
             let data = try encoder.encode(snapshot)
             try data.write(to: persistenceURL, options: .atomic)
             saveFailureMessage = nil
+            validationMessage = nil
         } catch {
             print("源食者数据保存失败：\(error.localizedDescription)")
             saveFailureMessage = "数据没有成功保存到本机，请检查存储空间后重试。"

@@ -5,6 +5,7 @@ struct TodayView: View {
     @Binding var selectedTab: Int
 
     @State private var orderContext: MealOrderContext?
+    @State private var showMealPlan = false
 
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: .now)
@@ -45,11 +46,18 @@ struct TodayView: View {
                 preselectedRecipeID: context.recipeID
             )
         }
+        .sheet(isPresented: $showMealPlan) {
+            NavigationStack {
+                MealPlanView(isModal: true)
+            }
+        }
     }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
+                KickerLabel(text: "TODAY'S TABLE")
+
                 Text(greeting)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(AppTheme.secondaryInk)
@@ -177,14 +185,17 @@ struct TodayView: View {
         }
         .padding(21)
         .background(
-            LinearGradient(
-                colors: [
-                    Color(red: 0.35, green: 0.42, blue: 0.28),
-                    Color(red: 0.57, green: 0.46, blue: 0.27)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            ZStack {
+                LinearGradient(
+                    colors: [AppTheme.night, AppTheme.accentDeep, AppTheme.red],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                StripePattern()
+                    .stroke(.white.opacity(0.07), lineWidth: 15)
+                    .rotationEffect(.degrees(-18))
+            }
         )
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay {
@@ -203,7 +214,7 @@ struct TodayView: View {
                     subtitle: "看看家人今天想吃什么",
                     actionTitle: "全部"
                 ) {
-                    selectedTab = 2
+                    showMealPlan = true
                 }
 
                 VStack(spacing: 12) {
@@ -226,13 +237,13 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHeading(
                 title: "家里的拿手菜",
-                subtitle: "\(store.recipes.count) 道菜谱，\(store.favoriteRecipes.count) 道收藏",
+                subtitle: "\(store.publishedRecipes.count) 道已发布，\(store.favoriteRecipes.count) 道收藏",
                 actionTitle: "查看全部"
             ) {
                 selectedTab = 1
             }
 
-            if store.recipes.isEmpty {
+            if store.publishedRecipes.isEmpty {
                 EmptyStateView(
                     symbol: "book.closed",
                     title: "菜谱簿还是空的",
@@ -244,7 +255,7 @@ struct TodayView: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 14) {
-                        ForEach(store.recipes.prefix(6)) { recipe in
+                        ForEach(store.publishedRecipes.prefix(6)) { recipe in
                             NavigationLink {
                                 RecipeDetailView(recipeID: recipe.id)
                             } label: {

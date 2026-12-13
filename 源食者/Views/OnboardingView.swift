@@ -16,7 +16,7 @@ struct OnboardingView: View {
             LinearGradient(
                 colors: [
                     AppTheme.background,
-                    Color(red: 0.94, green: 0.88, blue: 0.78)
+                    AppTheme.raisedSurface
                 ],
                 startPoint: .top,
                 endPoint: .bottomTrailing
@@ -24,10 +24,15 @@ struct OnboardingView: View {
             .ignoresSafeArea()
 
             Circle()
-                .fill(AppTheme.accentSoft.opacity(0.52))
+                .fill(AppTheme.accent.opacity(0.12))
                 .frame(width: 330, height: 330)
                 .blur(radius: 6)
                 .offset(x: 170, y: -330)
+
+            StripePattern()
+                .stroke(AppTheme.red.opacity(0.05), lineWidth: 26)
+                .rotationEffect(.degrees(-18))
+                .ignoresSafeArea()
 
             switch mode {
             case .landing:
@@ -51,10 +56,13 @@ struct OnboardingView: View {
 
                 AppLogo(size: 82)
 
-                Text("源食者")
-                    .font(.system(size: 42, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppTheme.ink)
+                KickerLabel(text: "FAMILY FOOD STUDIO")
                     .padding(.top, 20)
+
+                Text("源食者")
+                    .font(.system(size: 42, weight: .black, design: .rounded))
+                    .foregroundStyle(AppTheme.ink)
+                    .padding(.top, 5)
 
                 Text("把一家人的口味，放进同一张餐桌")
                     .font(.subheadline)
@@ -76,6 +84,11 @@ struct OnboardingView: View {
                         symbol: "person.3.fill",
                         title: "一个数字邀请全家",
                         description: "用 6 位家庭码识别你们的小食堂"
+                    )
+                    FeatureRow(
+                        symbol: "play.rectangle.fill",
+                        title: "分享做菜视频",
+                        description: "公开、仅家庭、仅自己，每一段内容都由你决定"
                     )
                 }
                 .padding(20)

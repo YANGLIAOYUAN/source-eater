@@ -5,17 +5,27 @@ struct RecipesView: View {
 
     @State private var searchText = ""
     @State private var selectedCategory: RecipeCategory?
+    @State private var libraryFilter: RecipeLibraryFilter = .all
     @State private var showEditor = false
 
     private var filteredRecipes: [Recipe] {
         store.recipes.filter { recipe in
             let matchesCategory = selectedCategory == nil || recipe.category == selectedCategory
+            let matchesLibrary: Bool
+            switch libraryFilter {
+            case .all:
+                matchesLibrary = true
+            case .favorites:
+                matchesLibrary = recipe.isPublished && recipe.isFavorite
+            case .drafts:
+                matchesLibrary = !recipe.isPublished
+            }
             let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
             let matchesSearch = query.isEmpty ||
                 recipe.title.localizedCaseInsensitiveContains(query) ||
                 recipe.tags.contains { $0.localizedCaseInsensitiveContains(query) } ||
                 recipe.ingredients.contains { $0.name.localizedCaseInsensitiveContains(query) }
-            return matchesCategory && matchesSearch
+            return matchesCategory && matchesLibrary && matchesSearch
         }
     }
 
@@ -28,6 +38,7 @@ struct RecipesView: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
                 searchField
+                libraryFilterPicker
                 categoryPicker
 
                 if filteredRecipes.isEmpty {
@@ -69,10 +80,11 @@ struct RecipesView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("家庭菜谱簿")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                KickerLabel(text: "RECIPE LAB")
+                Text("家里的拿手菜")
+                    .font(.system(size: 30, weight: .black, design: .rounded))
                     .foregroundStyle(AppTheme.ink)
-                Text("把每一道家常味都留下来")
+                Text("\(store.publishedRecipes.count) 道已发布 · \(store.draftRecipes.count) 道草稿")
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.secondaryInk)
             }
@@ -86,11 +98,43 @@ struct RecipesView: View {
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(width: 46, height: 46)
-                    .background(AppTheme.accent)
-                    .clipShape(Circle())
+                    .background(
+                        LinearGradient(
+                            colors: [AppTheme.accent, AppTheme.orange],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
                     .shadow(color: AppTheme.accent.opacity(0.23), radius: 10, y: 5)
             }
             .accessibilityLabel("新建菜谱")
+        }
+    }
+
+    private var libraryFilterPicker: some View {
+        HStack(spacing: 8) {
+            ForEach(RecipeLibraryFilter.allCases) { filter in
+                Button {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        libraryFilter = filter
+                    }
+                } label: {
+                    Text(filter.title)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(libraryFilter == filter ? Color.white : AppTheme.secondaryInk)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(libraryFilter == filter ? AppTheme.ink : AppTheme.surface)
+                        .clipShape(Capsule())
+                        .overlay {
+                            if libraryFilter != filter {
+                                Capsule().stroke(AppTheme.line, lineWidth: 1)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -159,10 +203,20 @@ private struct CategoryChip: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(isSelected ? .white : AppTheme.secondaryInk)
+                .foregroundStyle(isSelected ? Color.white : AppTheme.secondaryInk)
                 .padding(.horizontal, 13)
                 .padding(.vertical, 9)
-                .background(isSelected ? AppTheme.accent : AppTheme.surface)
+                .background(
+                    isSelected
+                        ? AnyShapeStyle(
+                            LinearGradient(
+                                colors: [AppTheme.accent, AppTheme.orange],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        : AnyShapeStyle(AppTheme.surface)
+                )
                 .clipShape(Capsule())
                 .overlay {
                     if !isSelected {
@@ -181,9 +235,9 @@ private struct RecipeGridCard: View {
         VStack(alignment: .leading, spacing: 10) {
             ZStack(alignment: .topTrailing) {
                 RecipeVisual(recipe: recipe, cornerRadius: 19)
-                    .frame(height: 132)
+                    .frame(height: 150)
 
-                if recipe.isFavorite {
+                if recipe.isFavorite, recipe.isPublished {
                     Image(systemName: "heart.fill")
                         .font(.caption)
                         .foregroundStyle(AppTheme.accent)
@@ -192,9 +246,19 @@ private struct RecipeGridCard: View {
                         .clipShape(Circle())
                         .padding(9)
                 }
+
+                if !recipe.isPublished {
+                    DraftBadge()
+                        .padding(9)
+                }
             }
 
             VStack(alignment: .leading, spacing: 5) {
+                Text(recipe.category.title)
+                    .font(.caption2.weight(.black))
+                    .tracking(0.8)
+                    .foregroundStyle(AppTheme.red)
+
                 Text(recipe.title)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(AppTheme.ink)
@@ -204,13 +268,37 @@ private struct RecipeGridCard: View {
                     Image(systemName: "clock")
                     Text("\(recipe.durationMinutes) 分钟")
                     Text("·")
-                    Text(recipe.category.title)
+                    Text("\(recipe.servings) 人份")
                 }
                 .font(.caption)
                 .foregroundStyle(AppTheme.secondaryInk)
                 .lineLimit(1)
             }
-            .padding(.horizontal, 3)
+            .padding(.horizontal, 4)
+        }
+        .padding(8)
+        .background(AppTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 23, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 23, style: .continuous)
+                .stroke(AppTheme.line, lineWidth: 1)
+        }
+        .shadow(color: AppTheme.ink.opacity(0.07), radius: 16, y: 9)
+    }
+}
+
+private enum RecipeLibraryFilter: String, CaseIterable, Identifiable {
+    case all
+    case favorites
+    case drafts
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "全部"
+        case .favorites: "家人收藏"
+        case .drafts: "草稿"
         }
     }
 }

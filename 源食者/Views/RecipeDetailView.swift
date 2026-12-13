@@ -20,10 +20,13 @@ struct RecipeDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         hero(recipe)
+                        if !recipe.isPublished {
+                            draftBanner
+                        }
                         intro(recipe)
                         ingredients(recipe)
                         steps(recipe)
-                        orderButton(recipe)
+                        primaryAction(recipe)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -40,6 +43,8 @@ struct RecipeDetailView: View {
                             Image(systemName: recipe.isFavorite ? "heart.fill" : "heart")
                                 .foregroundStyle(recipe.isFavorite ? AppTheme.accent : AppTheme.ink)
                         }
+                        .disabled(!recipe.isPublished)
+                        .opacity(recipe.isPublished ? 1 : 0.35)
 
                         Menu {
                             Button {
@@ -165,6 +170,35 @@ struct RecipeDetailView: View {
         .cardSurface(padding: 2)
     }
 
+    private var draftBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "square.and.pencil")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 42, height: 42)
+                .background(AppTheme.orange)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("这是一份草稿")
+                    .font(.subheadline.weight(.black))
+                    .foregroundStyle(AppTheme.ink)
+                Text("补全做法步骤并发布后，家人才可在点餐时选择。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryInk)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(AppTheme.orangeSoft.opacity(0.62))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AppTheme.orange.opacity(0.24), lineWidth: 1)
+        }
+    }
+
     private func ingredients(_ recipe: Recipe) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             SectionHeading(
@@ -173,21 +207,28 @@ struct RecipeDetailView: View {
             )
 
             VStack(spacing: 12) {
-                ForEach(recipe.ingredients) { ingredient in
-                    HStack {
-                        Circle()
-                            .fill(AppTheme.green)
-                            .frame(width: 6, height: 6)
+                if recipe.ingredients.isEmpty {
+                    Text("还没有填写食材，继续编辑草稿即可补充。")
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.secondaryInk)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ForEach(recipe.ingredients) { ingredient in
+                        HStack {
+                            Circle()
+                                .fill(AppTheme.green)
+                                .frame(width: 6, height: 6)
 
-                        Text(ingredient.name)
-                            .font(.subheadline)
-                            .foregroundStyle(AppTheme.ink)
+                            Text(ingredient.name)
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.ink)
 
-                        Spacer()
+                            Spacer()
 
-                        Text(ingredient.amount)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(AppTheme.secondaryInk)
+                            Text(ingredient.amount)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(AppTheme.secondaryInk)
+                        }
                     }
                 }
             }
@@ -203,29 +244,36 @@ struct RecipeDetailView: View {
             )
 
             VStack(spacing: 20) {
-                ForEach(Array(recipe.steps.enumerated()), id: \.element.id) { index, step in
-                    HStack(alignment: .top, spacing: 13) {
-                        Text("\(index + 1)")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(index == 0 ? AppTheme.accent : AppTheme.green)
-                            .clipShape(Circle())
+                if recipe.steps.isEmpty {
+                    Text("做法还没有填写。发布前必须至少补充一个步骤。")
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.secondaryInk)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ForEach(Array(recipe.steps.enumerated()), id: \.element.id) { index, step in
+                        HStack(alignment: .top, spacing: 13) {
+                            Text("\(index + 1)")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 30, height: 30)
+                                .background(index == 0 ? AppTheme.accent : AppTheme.green)
+                                .clipShape(Circle())
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(step.instruction)
-                                .font(.subheadline)
-                                .foregroundStyle(AppTheme.ink)
-                                .lineSpacing(4)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(step.instruction)
+                                    .font(.subheadline)
+                                    .foregroundStyle(AppTheme.ink)
+                                    .lineSpacing(4)
 
-                            if let duration = step.durationMinutes, duration > 0 {
-                                Label("约 \(duration) 分钟", systemImage: "hourglass")
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.secondaryInk)
+                                if let duration = step.durationMinutes, duration > 0 {
+                                    Label("约 \(duration) 分钟", systemImage: "hourglass")
+                                        .font(.caption)
+                                        .foregroundStyle(AppTheme.secondaryInk)
+                                }
                             }
-                        }
 
-                        Spacer(minLength: 0)
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
             }
@@ -233,13 +281,26 @@ struct RecipeDetailView: View {
         }
     }
 
-    private func orderButton(_ recipe: Recipe) -> some View {
+    @ViewBuilder
+    private func primaryAction(_ recipe: Recipe) -> some View {
         Button {
-            showOrderSheet = true
+            if recipe.isPublished {
+                showOrderSheet = true
+            } else {
+                showEditor = true
+            }
         } label: {
-            Label("想吃这道菜", systemImage: "hand.tap.fill")
+            Label(
+                recipe.isPublished ? "想吃这道菜" : "继续编辑并发布",
+                systemImage: recipe.isPublished ? "hand.tap.fill" : "pencil.and.outline"
+            )
         }
-        .buttonStyle(FilledCapsuleButtonStyle())
+        .buttonStyle(
+            FilledCapsuleButtonStyle(
+                color: recipe.isPublished ? AppTheme.red : AppTheme.ink,
+                highlight: recipe.isPublished ? AppTheme.orange : AppTheme.herbs
+            )
+        )
         .padding(.top, 4)
     }
 }

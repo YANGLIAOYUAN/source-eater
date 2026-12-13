@@ -1,5 +1,27 @@
 # 源食者测试报告
 
+## 2026-12-10 更新
+
+本轮完成了视觉系统、菜谱草稿与强制做法校验、做菜视频三级可见性改造。
+
+已通过 Windows 环境静态检查：
+
+- 14 个 Swift 文件均可被 Xcode 工程引用，新增 `VideoSquareView.swift` 已加入 target
+- Xcode 工程对象标识全部可解析
+- Swift 文件花括号与圆括号平衡
+- Git 提交与 whitespace 检查通过
+- 源码归档包含新增视频页面与完整项目文件
+
+本轮新增 4 个核心单元测试，当前测试总数为 14，覆盖以下行为：
+
+- 发布菜谱必须至少包含一个做法步骤
+- 菜谱草稿允许暂不填写做法
+- 公开、家庭、自己三种视频可见范围按当前成员过滤
+- 视频二进制文件写入本地目录
+- 旧版 JSON 缺少视频字段时仍可加载
+
+本轮未执行真实 Swift/Xcode 编译。当前执行环境的网络被系统代理拦截，无法推送 GitHub 或连接 macOS CI。不能将静态检查结果表述为编译、模拟器或真机测试通过。
+
 测试日期：2026-12-07
 
 ## 当前结论
@@ -17,12 +39,12 @@
 
 ## 已执行的静态测试
 
-- Xcode target 的 13 个 Swift 文件引用与磁盘文件一一对应
+- Xcode target 的 14 个 Swift 文件引用与磁盘文件一一对应
 - Xcode 工程对象标识和文件引用均可解析
 - Xcode 工程花括号结构平衡
 - 3 个 Asset Catalog JSON 文件解析通过
 - Xcode shared scheme XML 按 UTF-8 解析通过
-- 13 个 Swift 文件的花括号和圆括号结构平衡
+- 14 个 Swift 文件的花括号和圆括号结构平衡
 - 未发现 `try!`、强制类型转换、`fatalError`、TODO 或 FIXME
 - 未发现旧项目名 `JiaWei`、旧 Bundle ID 或旧应用名残留
 - Git whitespace 检查通过
@@ -51,7 +73,7 @@
 
 ### 核心单元测试
 
-`Tests/SourceEaterCoreTests/FamilyStoreTests.swift` 包含 10 个测试：
+`Tests/SourceEaterCoreTests/FamilyStoreTests.swift` 包含 14 个测试：
 
 - 创建家庭、家庭码格式与持久化
 - 添加成员、切换身份与持久化
@@ -63,6 +85,10 @@
 - 清空家庭数据
 - 保存失败状态提示
 - 损坏数据备份与提示
+- 发布菜谱步骤强制校验与草稿保存
+- 视频三级可见范围过滤
+- 视频文件本地保存
+- 旧版无视频字段数据兼容
 
 执行命令：
 

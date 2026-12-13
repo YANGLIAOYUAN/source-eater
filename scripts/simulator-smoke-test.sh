@@ -53,12 +53,15 @@ if [[ ! -d "$APP_PATH" ]]; then
   exit 1
 fi
 
+echo "Installing simulator app: $APP_PATH"
 xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+echo "Launching simulator app: $BUNDLE_ID"
 LAUNCH_OUTPUT="$(xcrun simctl launch --terminate-running-process "$DEVICE_ID" "$BUNDLE_ID")"
 echo "Launch result: $LAUNCH_OUTPUT"
 
 sleep 5
 mkdir -p "$(dirname "$SCREENSHOT_PATH")"
+echo "Capturing simulator screenshot: $SCREENSHOT_PATH"
 xcrun simctl io "$DEVICE_ID" screenshot "$SCREENSHOT_PATH"
 
 if [[ ! -s "$SCREENSHOT_PATH" ]]; then

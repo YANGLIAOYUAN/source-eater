@@ -10,20 +10,31 @@ struct RecipeEditorView: View {
     @State private var tagsText: String
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var isLoadingPhoto = false
+    @State private var editorMessage: String?
 
     init(recipe: Recipe? = nil) {
         _draft = State(initialValue: RecipeDraft(recipe: recipe))
         _tagsText = State(initialValue: recipe?.tags.joined(separator: "，") ?? "")
     }
 
-    private var canSave: Bool {
-        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+    private var hasTitle: Bool {
+        !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var hasIngredient: Bool {
         !draft.ingredients.filter {
             !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }.isEmpty &&
+        }.isEmpty
+    }
+
+    private var hasStep: Bool {
         !draft.steps.filter {
             !$0.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }.isEmpty
+    }
+
+    private var canPublish: Bool {
+        hasTitle && hasIngredient && hasStep
     }
 
     var body: some View {
@@ -34,10 +45,11 @@ struct RecipeEditorView: View {
                 ingredientsSection
                 stepsSection
                 tagsSection
+                publishSection
             }
             .scrollContentBackground(.hidden)
             .background(AppTheme.background)
-            .navigationTitle(draft.isEditing ? "编辑菜谱" : "新建菜谱")
+            .navigationTitle(draft.isEditing ? "编辑菜谱" : "创作菜谱")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -45,19 +57,42 @@ struct RecipeEditorView: View {
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { save() }
+                    Button("发布") { save(asDraft: false) }
                         .fontWeight(.semibold)
-                        .disabled(!canSave)
+                        .disabled(!canPublish)
                 }
             }
             .onChange(of: selectedPhoto) { _, item in
                 loadPhoto(item)
+            }
+            .alert(
+                "还没有发布",
+                isPresented: Binding(
+                    get: { editorMessage != nil },
+                    set: { if !$0 { editorMessage = nil } }
+                )
+            ) {
+                Button("继续编辑") {
+                    editorMessage = nil
+                }
+            } message: {
+                Text(editorMessage ?? "")
             }
         }
     }
 
     private var coverSection: some View {
         Section {
+            HStack {
+                KickerLabel(text: "YOUR KITCHEN")
+                Spacer()
+                if draft.isEditing, draft.isDraft == true {
+                    DraftBadge()
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0))
+            .listRowBackground(Color.clear)
+
             VStack(spacing: 13) {
                 ZStack {
                     if let data = draft.imageData,
@@ -235,7 +270,14 @@ struct RecipeEditorView: View {
                 Label("添加步骤", systemImage: "plus.circle.fill")
             }
         } header: {
-            Text("做法步骤")
+            HStack {
+                Text("做法步骤")
+                Text("发布必填")
+                    .font(.caption2.weight(.black))
+                    .foregroundStyle(AppTheme.red)
+            }
+        } footer: {
+            Text("发布前必须至少填写 1 个做法步骤。想稍后补充时，可以在页面底部先存为草稿。")
         }
         .listRowBackground(AppTheme.surface)
     }
@@ -247,6 +289,55 @@ struct RecipeEditorView: View {
             Text("标签")
         } footer: {
             Text("用逗号分隔多个标签，方便以后搜索。")
+        }
+        .listRowBackground(AppTheme.surface)
+    }
+
+    private var publishSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 13) {
+                Text("发布检查")
+                    .font(.headline.weight(.black))
+                    .foregroundStyle(AppTheme.ink)
+
+                PublishRequirementRow(title: "菜名", isComplete: hasTitle)
+                PublishRequirementRow(title: "至少一种食材", isComplete: hasIngredient)
+                PublishRequirementRow(title: "至少一个做法步骤", isComplete: hasStep)
+
+                Button {
+                    save(asDraft: false)
+                } label: {
+                    Label("发布到家庭菜谱", systemImage: "paperplane.fill")
+                }
+                .buttonStyle(
+                    FilledCapsuleButtonStyle(
+                        color: AppTheme.red,
+                        highlight: AppTheme.orange
+                    )
+                )
+                .disabled(!canPublish)
+                .opacity(canPublish ? 1 : 0.44)
+
+                Button {
+                    save(asDraft: true)
+                } label: {
+                    Label("暂不发布，存为草稿", systemImage: "square.and.pencil")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(AppTheme.ink)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(AppTheme.background)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasTitle)
+                .opacity(hasTitle ? 1 : 0.44)
+            }
+            .padding(.vertical, 4)
+        } header: {
+            Text("最后一步")
+        } footer: {
+            Text("草稿只用于继续编辑，不会出现在点餐菜谱选择中。")
         }
         .listRowBackground(AppTheme.surface)
     }
@@ -278,7 +369,16 @@ struct RecipeEditorView: View {
         return resized.jpegData(compressionQuality: 0.78)
     }
 
-    private func save() {
+    private func save(asDraft: Bool) {
+        guard hasTitle else {
+            editorMessage = "请先填写菜名。"
+            return
+        }
+        if !asDraft, !hasStep {
+            editorMessage = "发布到家庭菜谱前，请至少写清楚一个做法步骤。"
+            return
+        }
+
         let ingredients = draft.ingredients.filter {
             !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
@@ -304,10 +404,33 @@ struct RecipeEditorView: View {
             imageData: draft.imageData,
             authorID: draft.authorID ?? store.activeMember?.id,
             createdAt: draft.createdAt,
-            isFavorite: draft.isFavorite
+            isFavorite: draft.isFavorite,
+            isDraft: asDraft
         )
-        store.saveRecipe(recipe)
-        dismiss()
+        if store.saveRecipe(recipe) {
+            dismiss()
+        } else {
+            editorMessage = store.alertMessage ?? "菜谱没有保存成功，请稍后重试。"
+        }
+    }
+}
+
+private struct PublishRequirementRow: View {
+    let title: String
+    let isComplete: Bool
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: isComplete ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(isComplete ? AppTheme.herbs : AppTheme.secondaryInk.opacity(0.45))
+            Text(title)
+                .font(.subheadline)
+                .foregroundStyle(AppTheme.ink)
+            Spacer()
+            Text(isComplete ? "已完成" : "待补充")
+                .font(.caption)
+                .foregroundStyle(isComplete ? AppTheme.herbs : AppTheme.secondaryInk)
+        }
     }
 }
 
@@ -325,6 +448,7 @@ private struct RecipeDraft {
     var authorID: UUID?
     var createdAt: Date
     var isFavorite: Bool
+    var isDraft: Bool?
     var isEditing: Bool
 
     init(recipe: Recipe?) {
@@ -341,6 +465,7 @@ private struct RecipeDraft {
         authorID = recipe?.authorID
         createdAt = recipe?.createdAt ?? .now
         isFavorite = recipe?.isFavorite ?? false
+        isDraft = recipe?.isDraft ?? false
         isEditing = recipe != nil
     }
 }
