@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     name: Build with Xcode
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 45
 
     steps:
@@ -94,7 +94,7 @@ jobs:
 
   simulator-smoke:
     name: Launch in iOS Simulator
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 10
     continue-on-error: true
 
