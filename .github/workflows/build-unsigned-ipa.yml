@@ -39,26 +39,6 @@ jobs:
       - name: Run core unit tests
         run: swift test
 
-      - name: Build, install and launch simulator app
-        continue-on-error: true
-        timeout-minutes: 8
-        env:
-          DERIVED_DATA: ${{ runner.temp }}/SimulatorDerivedData
-          SCREENSHOT_PATH: ${{ runner.temp }}/source-eater-launch.png
-        run: |
-          perl -pi -e 's/\r$//' scripts/*.sh
-          perl -e 'alarm shift; exec @ARGV' 240 \
-            bash scripts/simulator-smoke-test.sh
-
-      - name: Upload simulator launch screenshot
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: source-eater-simulator-smoke-test
-          path: ${{ runner.temp }}/source-eater-launch.png
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: Build unsigned app
         run: |
           set -euo pipefail
@@ -110,4 +90,31 @@ jobs:
             ${{ runner.temp }}/源食者-unsigned.ipa
             ${{ runner.temp }}/源食者-unsigned.ipa.sha256
           if-no-files-found: error
+          retention-days: 30
+
+  simulator-smoke:
+    name: Launch in iOS Simulator
+    runs-on: macos-15
+    timeout-minutes: 10
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build, install and launch simulator app
+        env:
+          DERIVED_DATA: ${{ runner.temp }}/SimulatorDerivedData
+          SCREENSHOT_PATH: ${{ runner.temp }}/source-eater-launch.png
+        run: |
+          perl -pi -e 's/\r$//' scripts/*.sh
+          bash scripts/simulator-smoke-test.sh
+
+      - name: Upload simulator launch screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-eater-simulator-smoke-test
+          path: ${{ runner.temp }}/source-eater-launch.png
+          if-no-files-found: warn
           retention-days: 30
