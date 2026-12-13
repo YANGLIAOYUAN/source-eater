@@ -222,6 +222,88 @@ final class FamilyStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testPublishedRecipeRequiresCookingStepsButDraftDoesNot() async throws {
+        let (store, _) = try makeStore()
+        store.createFamily(name: "测试家庭", nickname: "我", emoji: "🧑🏻")
+
+        var recipe = makeRecipe(title: "还没写做法的菜")
+        recipe.steps = []
+
+        XCTAssertFalse(store.saveRecipe(recipe))
+        XCTAssertTrue(store.recipes.isEmpty)
+        XCTAssertNotNil(store.validationMessage)
+
+        recipe.isDraft = true
+        XCTAssertTrue(store.saveRecipe(recipe))
+        XCTAssertEqual(store.draftRecipes.count, 1)
+        XCTAssertTrue(store.publishedRecipes.isEmpty)
+    }
+
+    @MainActor
+    func testVideoVisibilityIsFilteredForEachAudience() async throws {
+        let (store, _) = try makeStore()
+        store.createFamily(name: "测试家庭", nickname: "我", emoji: "🧑🏻")
+        let owner = try XCTUnwrap(store.activeMember)
+        store.addMember(name: "妈妈", emoji: "👩🏻")
+        let mom = try XCTUnwrap(store.activeMember)
+
+        store.publishVideo(
+            makeVideo(title: "公开视频", memberID: owner.id, visibility: .publicFeed),
+            videoData: nil
+        )
+        store.publishVideo(
+            makeVideo(title: "家庭视频", memberID: owner.id, visibility: .family),
+            videoData: nil
+        )
+        store.publishVideo(
+            makeVideo(title: "私密视频", memberID: owner.id, visibility: .privateOnly),
+            videoData: nil
+        )
+
+        XCTAssertEqual(store.publicVideos().map(\.title), ["公开视频"])
+        XCTAssertEqual(store.familyVisibleVideos().map(\.title), ["家庭视频"])
+        XCTAssertEqual(Set(store.myVideos().map(\.title)), Set(["公开视频", "家庭视频"]))
+
+        store.setActiveMember(owner)
+        XCTAssertEqual(Set(store.myVideos().map(\.title)), Set(["公开视频", "家庭视频", "私密视频"]))
+        XCTAssertFalse(store.visibleVideos(for: mom.id).contains { $0.title == "私密视频" })
+    }
+
+    @MainActor
+    func testVideoDataIsStoredLocally() async throws {
+        let (store, _) = try makeStore()
+        store.createFamily(name: "测试家庭", nickname: "我", emoji: "🧑🏻")
+        let owner = try XCTUnwrap(store.activeMember)
+        let video = makeVideo(title: "视频文件测试", memberID: owner.id, visibility: .privateOnly)
+        let bytes = Data([1, 2, 3, 4])
+
+        XCTAssertTrue(store.publishVideo(video, videoData: bytes))
+
+        let saved = try XCTUnwrap(store.videos.first)
+        let url = try XCTUnwrap(store.videoURL(for: saved))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    @MainActor
+    func testLegacySnapshotWithoutVideoFieldStillLoads() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SourceEaterLegacyTests", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        let url = directory.appendingPathComponent("family.json")
+        try Data(#"{"family":null,"recipes":[],"mealRequests":[]}"#.utf8).write(to: url)
+
+        let store = FamilyStore(persistenceURL: url)
+
+        XCTAssertNil(store.family)
+        XCTAssertTrue(store.videos.isEmpty)
+        XCTAssertNil(store.saveFailureMessage)
+    }
+
+    @MainActor
     private func makeStore() throws -> (FamilyStore, URL) {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("SourceEaterTests", isDirectory: true)
@@ -250,6 +332,24 @@ final class FamilyStoreTests: XCTestCase {
             authorID: nil,
             createdAt: .now,
             isFavorite: false
+        )
+    }
+
+    private func makeVideo(
+        title: String,
+        memberID: UUID,
+        visibility: ContentVisibility
+    ) -> CookingVideo {
+        CookingVideo(
+            id: UUID(),
+            title: title,
+            caption: "测试视频",
+            memberID: memberID,
+            visibility: visibility,
+            recipeID: nil,
+            createdAt: .now,
+            videoFileName: nil,
+            durationSeconds: nil
         )
     }
 }
