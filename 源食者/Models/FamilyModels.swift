@@ -54,6 +54,17 @@ struct Recipe: Identifiable, Codable, Equatable {
     var authorID: UUID?
     var createdAt: Date
     var isFavorite: Bool
+    var isDraft: Bool? = false
+
+    var isPublished: Bool {
+        isDraft != true
+    }
+
+    var hasCookingSteps: Bool {
+        steps.contains {
+            !$0.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
 }
 
 struct Ingredient: Identifiable, Codable, Equatable, Hashable {
@@ -131,6 +142,58 @@ enum RecipeDifficulty: String, Codable, CaseIterable, Hashable, Identifiable {
     }
 }
 
+enum ContentVisibility: String, Codable, CaseIterable, Hashable, Identifiable {
+    case publicFeed = "public"
+    case family
+    case privateOnly = "private"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .publicFeed: "公开"
+        case .family: "仅家庭"
+        case .privateOnly: "仅自己"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .publicFeed: "公开可见"
+        case .family: "家人可见"
+        case .privateOnly: "仅自己可见"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .publicFeed: "所有人可在发现页看到"
+        case .family: "只有当前家庭成员能看到"
+        case .privateOnly: "只出现在你的个人空间"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .publicFeed: "globe.asia.australia.fill"
+        case .family: "house.fill"
+        case .privateOnly: "lock.fill"
+        }
+    }
+}
+
+struct CookingVideo: Identifiable, Codable, Equatable {
+    var id: UUID
+    var title: String
+    var caption: String
+    var memberID: UUID
+    var visibility: ContentVisibility
+    var recipeID: UUID?
+    var createdAt: Date
+    var videoFileName: String?
+    var durationSeconds: Int?
+}
+
 enum MealSlot: String, Codable, CaseIterable, Hashable, Identifiable {
     case breakfast
     case lunch
@@ -183,8 +246,36 @@ struct FamilySnapshot: Codable {
     var family: FamilyGroup?
     var recipes: [Recipe]
     var mealRequests: [MealRequest]
+    var videos: [CookingVideo]
 
-    static let empty = FamilySnapshot(family: nil, recipes: [], mealRequests: [])
+    init(
+        family: FamilyGroup?,
+        recipes: [Recipe],
+        mealRequests: [MealRequest],
+        videos: [CookingVideo] = []
+    ) {
+        self.family = family
+        self.recipes = recipes
+        self.mealRequests = mealRequests
+        self.videos = videos
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case family
+        case recipes
+        case mealRequests
+        case videos
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        family = try container.decodeIfPresent(FamilyGroup.self, forKey: .family)
+        recipes = try container.decodeIfPresent([Recipe].self, forKey: .recipes) ?? []
+        mealRequests = try container.decodeIfPresent([MealRequest].self, forKey: .mealRequests) ?? []
+        videos = try container.decodeIfPresent([CookingVideo].self, forKey: .videos) ?? []
+    }
+
+    static let empty = FamilySnapshot(family: nil, recipes: [], mealRequests: [], videos: [])
 }
 
 extension Date {
@@ -412,10 +503,47 @@ extension FamilySnapshot {
             )
         ]
 
+        let videos = [
+            CookingVideo(
+                id: UUID(),
+                title: "番茄炖牛腩 · 收汁的关键",
+                caption: "先把番茄炒出沙，再分两次下锅，汤会更浓。",
+                memberID: owner.id,
+                visibility: .publicFeed,
+                recipeID: beef.id,
+                createdAt: .now.addingTimeInterval(-1_800),
+                videoFileName: nil,
+                durationSeconds: 48
+            ),
+            CookingVideo(
+                id: UUID(),
+                title: "小满第一次拌面",
+                caption: "家里的葱油拌面，今天由小满负责拌。",
+                memberID: child.id,
+                visibility: .family,
+                recipeID: noodles.id,
+                createdAt: .now.addingTimeInterval(-7_200),
+                videoFileName: nil,
+                durationSeconds: 34
+            ),
+            CookingVideo(
+                id: UUID(),
+                title: "下次想试试的脆皮鸡翅",
+                caption: "先留一个私密版本，周末做成功再公开。",
+                memberID: owner.id,
+                visibility: .privateOnly,
+                recipeID: wings.id,
+                createdAt: .now.addingTimeInterval(-10_800),
+                videoFileName: nil,
+                durationSeconds: 27
+            )
+        ]
+
         return FamilySnapshot(
             family: family,
             recipes: [beef, potato, wings, soup, noodles],
-            mealRequests: requests
+            mealRequests: requests,
+            videos: videos
         )
     }
 }
